@@ -1,0 +1,102 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum ListingStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum ApplicationStatus {
+  PENDING
+  REVIEWED
+  ACCEPTED
+  REJECTED
+}
+
+model User {
+  id               String   @id @default(cuid())
+  name             String?
+  email            String   @unique
+  phone            String?  @unique
+  role             Role     @default(USER)
+  passwordHash     String?
+  twoFactorEnabled Boolean  @default(false)
+  twoFactorSecret  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  deletedAt        DateTime?
+
+  // Relations
+  listings         Listing[]
+  applications     Application[]
+  auditLogs        AuditLog[] @relation("AuditActor")
+
+  @@index([createdAt])
+}
+
+model Listing {
+  id                   String         @id @default(cuid())
+  title                String
+  slug                 String         @unique
+  description          String
+  category             String
+  city                 String
+  salaryMin            Int?
+  salaryMax            Int?
+  ownerId              String?
+  owner                User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  owner_contact_email  String
+  owner_contact_phone  String
+  status               ListingStatus  @default(DRAFT)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  // Relations
+  applications         Application[]
+
+  @@index([category])
+  @@index([city])
+  @@index([createdAt])
+}
+
+model Application {
+  id           String            @id @default(cuid())
+  listingId    String
+  listing      Listing           @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  applicantId  String?
+  applicant    User?             @relation(fields: [applicantId], references: [id], onDelete: SetNull)
+  message      String
+  cvUrl        String?
+  status       ApplicationStatus @default(PENDING)
+  createdAt    DateTime          @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// KVKK/GDPR Notu:
+// - Kullanıcı silmede varsayılan: soft-delete (deletedAt doldurulur).
+// - 7 gün sonra planlı purge sırasında kullanıcı ve ilişkili PII içeren alanlar kalıcı silinir veya anonimleştirilir.
+// - Listing'ler şirket varlığı sayılır; owner ilişkisi SetNull ile koparılır, Application.applicant SetNull yapılır.
